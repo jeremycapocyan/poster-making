@@ -12,6 +12,14 @@ Create branded posters for The Gardens Pickleball Courts in a browser. The edito
 
 The schedule, rates, and availability are entered manually. Check them and scan the QR code before sharing. Drafts stay in the current browser tab and are cleared when you reload or close it.
 
+## Customize court hours
+
+- In **Court hours → Details**, choose **Add time slot** and enter the start and end times. The end time defaults to one hour later. For a longer block of whole hours, you can split it into hourly rows.
+- Check **Starts the next day** for a slot that begins after midnight on the following date. If a slot crosses midnight, enter the actual start and end times.
+- Choose each court’s status for every new row. Select an existing time to edit or remove it. The editor keeps the schedule in time order and warns about overlaps.
+- **Restore standard hours** returns to 6–9 AM and 4 PM–1 AM, keeping statuses for matching times. **Clear details** keeps your custom times and clears the date and statuses.
+- Schedules with more than 14 rows use multiple pages. Select and download each page separately.
+
 ## Examples
 
 The dates, prices, and court statuses shown here are sample content.

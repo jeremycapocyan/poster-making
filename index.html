@@ -97,7 +97,23 @@ input:focus,textarea:focus,select:focus{border-color:var(--wine)}
 .qrThumb{display:block;height:105px;width:105px;object-fit:contain;margin:0 auto 15px;border:1px solid var(--line)}
 #grid{display:grid;grid-template-columns:84px repeat(3,minmax(0,1fr));gap:5px;align-items:center;margin:0 -6px 9px}
 #grid strong{font-weight:790;font-size:12px;padding:5px 0;text-align:center}
-#grid .hour{font-size:12px;line-height:1.2;font-weight:750;font-variant-numeric:tabular-nums}
+#grid .hour{display:block;text-align:left;padding:4px 2px;color:var(--wine);font-size:12px;line-height:1.3;font-weight:750;font-variant-numeric:tabular-nums;border:1px solid transparent;border-radius:6px;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#c0907e;scroll-margin:120px 0 80px}
+#grid .hour:hover,#grid .hour:focus-visible{background:#f6e8dc;border-color:#e8cfb9}
+#grid .hour.outside{color:#70685f}
+#addSlot{padding:9px 14px;gap:6px}
+#slotDialog h2{font-size:24px;color:var(--wine)}
+#slotDate{margin:7px 0 22px}
+#slotForm .field{margin-bottom:8px}
+#slotForm input[type=time]{min-height:48px;font-size:16px;padding:8px}
+#slotForm .check{min-height:42px}
+#slotHint{margin:8px 0 20px;background:#f4f2e7;color:#455022;padding:12px;font-size:14px;font-weight:650;border-radius:6px}
+#slotError{font-size:14px;color:var(--wine);font-weight:650;margin:0 0 14px}
+#slotRemove{display:block;margin:15px auto 0}
+#slotRemove[hidden]{display:none}
+#slotForm .primary{padding-inline:7px}
+#pageTools{display:flex;max-width:100%;align-items:center;gap:12px;text-align:center;font-size:13px;font-weight:650;color:var(--wine)}
+#pageTools button{border-color:#c7b7aa;min-width:44px;padding:0;font-size:25px;line-height:1;background:#fffefa}
+@media(max-width:410px){#slotDialog{padding:20px 14px}#slotForm input[type=time]{padding:6px 3px}#pageTools{font-size:12px;gap:5px}#slotForm .row{gap:8px}}
 .hour small{display:block;color:var(--wine)}
 #grid select{font-size:12px;font-weight:750;padding:0 4px;min-height:43px;border:0;width:100%;border-radius:5px;appearance:none;text-align:center;text-align-last:center}
 #grid .br{height:1px;background:#cabfaf;grid-column:1 / -1;margin:5px 0}
@@ -179,12 +195,36 @@ dialog::backdrop{background:#231f19ae}
    <button class="expand" id="expand" title="Open full preview" aria-label="Open full preview"><span data-icon="expand"></span></button>
   </div>
   <div id="stage"><canvas role="img" id="art" width="1080" height="1920" aria-label="Poster"></canvas></div>
+  <div id="pageTools" hidden>
+   <button id="prevSheet" aria-label="Previous schedule page">‹</button>
+   <span id="pageCount" aria-live="polite"></span>
+   <button id="nextSheet" aria-label="Next schedule page">›</button>
+  </div>
   <div id="sizeLabel"></div>
  </section>
 </main>
 <div id="issues" role="alert" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <dialog id="zoom"><button class="expand" id="closeZoom" aria-label="Close full preview"><span data-icon="close"></span></button><img id="zoomArt" alt="Full-size preview"></dialog>
+<dialog id="slotDialog" aria-labelledby="slotTitle">
+ <form id="slotForm" novalidate>
+  <h2 id="slotTitle">Add time slot</h2>
+  <p id="slotDate" class="info"></p>
+  <div class="row">
+   <label class="field">Start time<input type="time" id="slotStart" step="60" required></label>
+   <label class="field">End time<input type="time" id="slotEnd" step="60" required></label>
+  </div>
+  <label class="check"><input type="checkbox" id="slotTomorrow">Starts the next day</label>
+  <label class="check" id="hourlyOption" hidden><input type="checkbox" id="splitHourly">Create a separate slot for each hour</label>
+  <p class="info" id="slotHint" aria-live="polite"></p>
+  <p id="slotError" role="alert" hidden></p>
+  <div class="row">
+   <button id="slotCancel" type="button">Cancel</button>
+   <button id="slotSave" class="primary" type="submit">Add slot</button>
+  </div>
+  <button type="button" class="textbtn" id="slotRemove">Remove time slot</button>
+ </form>
+</dialog>
 <dialog id="confirm"><h2 id="ask"></h2><p id="description"></p><div class="row"><button id="cancel">Cancel</button><button class="primary" id="ok">Continue</button></div></dialog>
 </div>
 <script>
@@ -1682,7 +1722,24 @@ const palette={wine:'#802B27',dark:'#342320',red:'#902c27',paper:'#FFF9EB',line:
 const states=['Available','Booked','Open Play','Unavailable'];
 const colors=['#27643D','#9B322B','#7B5105','#5C5552'];
 const dots=['#3A8C4C','#C54136','#EDAC16','#938E87'];
-const hours=['6–7 AM','7–8 AM','8–9 AM','4–5 PM','5–6 PM','6–7 PM','7–8 PM','8–9 PM','9–10 PM','10–11 PM','11 PM–12 AM','12–1 AM'];
+// Minutes are relative to midnight on the poster date. A row carries its own three court states.
+const dayMinutes=1440;
+function standardGrid(values=[]){
+ return [6,7,8,16,17,18,19,20,21,22,23,24].map((hour,i)=>({
+  start:hour*60,end:(hour+1)*60,courts:values[i]||[-1,-1,-1]
+ }));
+}
+function timeLabel({start,end}){
+ const time=m=>String(Math.floor(m/60)%12||12)+(m%60?':'+String(m%60).padStart(2,'0'):'');
+ const suffix=m=>m%dayMinutes<720?'AM':'PM';
+ const sameHalf=Math.floor(start/720)===Math.floor(end/720);
+ return time(start)+(sameHalf?'':' '+suffix(start))+'–'+time(end)+' '+suffix(end);
+}
+function gridPage(s){
+ const pages=Math.max(1,Math.ceil(s.grid.length/14));
+ const count=Math.max(1,Math.ceil(s.grid.length/pages)),index=Math.min(s.page||0,pages-1);
+ return {pages,count,index,rows:s.grid.slice(index*count,(index+1)*count)};
+}
 const qrCache=new Map();
 function dateParts(iso,plus=0){
   if(!iso)return {day:'DAY',num:'—',month:'MO',long:'Select a date',short:'Next day'};
@@ -1797,7 +1854,12 @@ function poster(canvas,type,s,format,img,wordmark){
   stripes(story?842:869,story?325:173,story?77:65,P.olive);
  }
  const footer=s.qr.visible?(story?1498:1095):(story?1750:1295);
+ const page=dense?gridPage(s):null;
  let bodyHeight=story?[[0,342,486,602][count],543,574,797][idx]:[[0,266,358,469][count],410,443,620][idx];
+ if(dense){
+  const delta=page.rows.length-12;
+  bodyHeight+=delta>0?delta*(story?36:23):Math.max(-10,delta)*(story?44:33);
+ }
  if(!s.qr.visible)bodyHeight+=story?76:46;
  const bodyY=footer-bodyHeight;
  const area={x:0,y:top-26,w:W,h:bodyY-top+26};
@@ -1863,20 +1925,28 @@ function poster(canvas,type,s,format,img,wordmark){
   const by=daty+(story?43:37);
   block(s.mechanics.trim(),L,by,A,footer-by-26,story?40:33,story?31:28,P.muted,580,'the promo mechanics');
  }else{
-  let band=story?82:66,head=story?64:51, row=(bodyHeight-band-head-(story?25:16))/12;
+  const rows=page.rows;
+  let band=story?82:66,head=story?64:51, row=(bodyHeight-band-head-(story?25:16))/Math.max(1,rows.length);
   box(0,bodyY,W,band,P.wine);
-  txt(dateParts(s.date).long.toUpperCase(),L,bodyY+band/2,A,story?41:34,P.paper,850,{space:1.1});
+  txt(dateParts(s.date).long.toUpperCase(),L,bodyY+band/2,page.pages>1?A-178:A,story?41:34,P.paper,850,{space:1.1,min:24});
+  if(page.pages>1)txt('PAGE '+(page.index+1)+' / '+page.pages,R,bodyY+band/2,165,25,P.lime,800,{align:'right',min:18});
   const x=[369,597,825],base=bodyY+band;
   txt('TIME',L,base+head/2,260,story?27:24,P.olive,900,{space:2});
   x.forEach((p,i)=>txt('COURT '+(i+1),p,base+head/2,204,story?27:24,P.olive,900,{space:1.6}));
-  for(let r=0;r<12;r++){
+  for(let r=0;r<rows.length;r++){
    let y=base+head+row*r,cy=y+row/2;
    if(r%2===1)box(0,y,W,row,'#F6EFDF');
-   line(L,y,R,y,(r===0||r===3)?P.olive:P.line,r===3?3:1.4);
-   txt(hours[r],L,cy,284,story?34:29,P.dark,800);
-   if(r===11)txt('NEXT DAY',214,cy,127,story?22:20,P.wine,900);
+   const slot=rows[r],breakBefore=r>0&&slot.start>rows[r-1].end;
+   line(L,y,R,y,(r===0||breakBefore)?P.olive:P.line,breakBefore?3:1.4);
+   const label=timeLabel(slot),nextDay=slot.start>=dayMinutes;
+   const stackDay=nextDay&&label.length>7;
+   txt(label,L,cy,nextDay?(stackDay?217:150):288,story?34:29,P.dark,800,{min:19});
+   if(stackDay){
+    txt('NEXT',320,cy-8,64,16,P.wine,900,{align:'center'});
+    txt('DAY',320,cy+8,64,16,P.wine,900,{align:'center'});
+   }else if(nextDay)txt('NEXT DAY',214,cy,127,story?22:20,P.wine,900);
    for(let k=0;k<3;k++){
-    const code=s.grid[r][k];
+    const code=slot.courts[k];
     if(code<0)txt('—',x[k]+62,cy,80,29,P.muted);
     else{
      dot(x[k]+8,cy,story?9:8,dots[code]);
@@ -1960,7 +2030,7 @@ const examples={
  open:{sessions:[{name:'Sunrise rally',date:'2027-01-09',time:'6 AM – 9 AM',level:'All levels',fee:'₱250',spots:'12'},{name:'Doubles night',date:'2027-01-10',time:'5 PM – 10 PM',level:'Intermediate',fee:'₱250',spots:'8'}]},
  announcement:{date:'2027-01-09',headline:'Booking check-in',message:'Please show your booking QR code to our staff when you arrive at the courts.',note:'Have your QR code ready before your court time.'},
  promo:{offer:'Weekday morning rate',price:'₱250 / HR',original:'₱300 / HR',valid:'January 11–15, 2027',mechanics:'Play between 6 AM and 9 AM. The special rate applies to one-hour court rentals.'},
- courts:{date:'2027-01-09',grid:[[0,1,0],[1,0,0],[0,0,1],[0,0,0],[0,1,1],[2,2,0],[2,2,1],[2,2,0],[2,2,0],[0,0,1],[1,0,0],[3,0,0]]}
+ courts:{date:'2027-01-09',page:0,grid:standardGrid([[0,1,0],[1,0,0],[0,0,1],[0,0,0],[0,1,1],[2,2,0],[2,2,1],[2,2,0],[2,2,0],[0,0,1],[1,0,0],[3,0,0]])}
 };
 function emptySession(){return {date:'',name:'',time:'',level:'',fee:'',spots:''}}
 function homeCrop(i){return {x:.5,y:[.43,.5,.17,.69][i]??.5,z:1}}
@@ -1991,9 +2061,17 @@ function render(){
  });
  if(current==='announcement'&&(!s.date||!s.headline.trim()||!s.message.trim()))warnings.push('Add the announcement date, headline and message.');
  if(current==='promo'&&(!s.offer.trim()||!s.price.trim()||!s.valid.trim()))warnings.push('Add an offer, a price and valid dates.');
- if(current==='courts'){
+ const sheet=current==='courts'?gridPage(s):null;
+ pick('pageTools').hidden=!sheet||sheet.pages<=1;
+ pick('download').querySelector('b').textContent=sheet&&sheet.pages>1?'Download page':'Download';
+ if(sheet){
   if(!s.date)warnings.push('Choose a date for the court grid.');
-  if(s.grid.some(row=>row.includes(-1)))warnings.push('Set a status for each court and hour.');
+  if(!s.grid.length)warnings.push('Add a time slot to the schedule.');
+  const empty=s.grid.find(slot=>slot.courts.includes(-1));
+  if(empty)warnings.push('Set each court’s status for '+timeLabel(empty)+(empty.start>=dayMinutes?' next day':'')+'.');
+  pick('pageCount').textContent='Page '+(sheet.index+1)+' of '+sheet.pages+' · Download each page separately';
+  pick('prevSheet').disabled=sheet.index===0;pick('nextSheet').disabled=sheet.index+1>=sheet.pages;
+  all('#grid .hour').forEach(btn=>btn.classList.toggle('outside',sheet.pages>1&&Math.floor(+btn.dataset.slot/sheet.count)!==sheet.index));
  }
  pick('issues').textContent=warnings[0]||'';pick('issues').hidden=warnings.length===0;
  pick('download').disabled=!!(warnings.length||downloading||pending);
@@ -2012,7 +2090,7 @@ function check(id,label,on){return '<label class="check"><input type="checkbox" 
 function group(title,after=''){return '<div class="sectionTitle"><h2>'+title+'</h2>'+after+'</div>'}
 function detailsHTML(s){
  const idx=paths.indexOf(current);
- let str=group(['Open play schedule','Announcement','Promo details','Court hours'][idx]);
+ let str=group(['Open play schedule','Announcement','Promo details','Court hours'][idx],current==='courts'?'<button class="primary" id="addSlot">'+icon('plus')+'Add time slot</button>':'');
  if(s.sample)str+='<div class="example"><p>Replace the example details before posting.</p><button class="textbtn" id="blank">Start blank</button></div>';
  if(current==='open'){
   const a=s.sessions[s.session];
@@ -2029,15 +2107,17 @@ function detailsHTML(s){
   str+=input('Featured offer','offer',s.offer)+row(input('Original price','original',s.original,{ph:'Optional'}),input('Promo price','price',s.price,{ph:'₱250 / HR'}))+input('Validity','valid',s.valid,{ph:'Valid dates or time window'})+input('Promo mechanics','mechanics',s.mechanics,{rows:4})
  }else{
   str+=input('Date','date',s.date,{type:'date'});
-  str+='<div class="field">Set all hours<select id="fillGrid"><option value="">Choose a status…</option>'+states.map((v,i)=>'<option value="'+i+'">'+v+'</option>').join('')+'</select></div><p class="info">Choose a status for each slot. Midnight starts the next calendar day.</p>';
+  if(!s.grid.length)return str+'<p class="info">Add a time slot to start the schedule.</p><button class="add" id="defaultHours">Restore standard hours</button>';
+  str+='<label class="field">Set all hours<select id="fillGrid"><option value="">Choose a status…</option>'+states.map((v,i)=>'<option value="'+i+'">'+v+'</option>').join('')+'</select></label><p class="info">Select a time to edit or remove it. Set each court’s status in the same row.</p>';
   str+='<div id="grid"><strong>TIME</strong><strong>COURT 1</strong><strong>COURT 2</strong><strong>COURT 3</strong>';
-  hours.forEach((h,r)=>{
-   if(r===3)str+='<div class="br"></div>';
-   str+='<div class="hour">'+h+(r===11?'<small>Next day</small>':'')+'</div>';
-   s.grid[r].forEach((code,i)=>{
-    str+='<select data-row="'+r+'" data-col="'+i+'" data-state="'+code+'" aria-label="Court '+(i+1)+', '+h+(r===11?' next day':'')+'">'+['—',...states].map((v,n)=>'<option value="'+(n-1)+'" '+(code===n-1?'selected':'')+'>'+v+'</option>').join('')+'</select>'
+  s.grid.forEach((slot,r)=>{
+   const h=timeLabel(slot),next=slot.start>=dayMinutes,spoken=h+(next?' next day':'');
+   if(r&&slot.start>s.grid[r-1].end)str+='<div class="br"></div>';
+   str+='<button class="hour" data-slot="'+r+'" title="Edit time" aria-label="Edit '+spoken+'">'+h.replace('–','–<wbr>')+(next?'<small>Next day</small>':'')+'</button>';
+   slot.courts.forEach((code,i)=>{
+    str+='<select data-row="'+r+'" data-col="'+i+'" data-state="'+code+'" aria-label="Court '+(i+1)+', '+spoken+'">'+['—',...states].map((v,n)=>'<option value="'+(n-1)+'" '+(code===n-1?'selected':'')+'>'+v+'</option>').join('')+'</select>'
    })
-  });str+='</div>'
+  });str+='</div><div class="between"><button class="textbtn" id="appendSlot">'+icon('plus')+'Add time slot</button><button class="textbtn" id="defaultHours">Restore standard hours</button></div>'
  }
  return str
 }
@@ -2076,6 +2156,89 @@ function confirmAction(title,body,fn){
  const modal=pick('confirm');pick('ok').onclick=()=>{modal.close();fn()};modal.showModal();pick('cancel').focus()
 }
 pick('cancel').onclick=()=>pick('confirm').close();
+const slotDialog=pick('slotDialog'),startInput=pick('slotStart'),endInput=pick('slotEnd');
+let editedIndex=-1,followStart=false;
+function clockValue(minutes){
+ const pad=n=>String(n).padStart(2,'0');
+ return pad(Math.floor(minutes/60)%24)+':'+pad(minutes%60);
+}
+function timeMinutes(field){
+ if(!field.value)return NaN;
+ const [h,m]=field.value.split(':').map(Number);
+ return h*60+m;
+}
+function readSlot(){
+ const offset=pick('slotTomorrow').checked?dayMinutes:0;
+ const start=timeMinutes(startInput)+offset;
+ let end=timeMinutes(endInput)+offset;
+ if(end<start)end+=dayMinutes;
+ return {start,end};
+}
+function updateSlotHint(){
+ const {start,end}=readSlot(),span=end-start;
+ const canSplit=editedIndex<0&&span>60&&span%60===0;
+ pick('hourlyOption').hidden=!canSplit;
+ if(!canSplit)pick('splitHourly').checked=false;
+ const hint=pick('slotHint');
+ hint.textContent=editedIndex<0?'Set court availability in the grid after adding a time.':'Changing the time keeps all three court statuses.';
+ if(span>0){
+  const label=timeLabel({start,end});
+  let day=start>=dayMinutes?' · Next day':end>dayMinutes?' · Ends the next day':end===dayMinutes?' · Ends at midnight':'';
+  hint.textContent=label+day+(pick('splitHourly').checked?' · '+span/60+' hourly slots':'');
+ }
+ pick('slotError').hidden=true;
+}
+function editSlot(index){
+ const s=state(),slot=s.grid[index];editedIndex=index;followStart=!slot;
+ pick('slotTitle').textContent=slot?'Edit time slot':'Add time slot';
+ pick('slotDate').textContent=s.date?dateParts(s.date).long:'Times are relative to the poster date.';
+ pick('slotSave').textContent=slot?'Save changes':'Add slot';
+ pick('slotRemove').hidden=!slot;
+ startInput.value=slot?clockValue(slot.start):'';
+ endInput.value=slot?clockValue(slot.end):'';
+ pick('slotTomorrow').checked=!!slot&&slot.start>=dayMinutes;
+ pick('splitHourly').checked=false;updateSlotHint();
+ slotDialog.showModal();startInput.focus();
+}
+pick('slotForm').addEventListener('input',e=>{
+ if(e.target===endInput)followStart=!endInput.value;
+ if(e.target===startInput&&followStart&&startInput.value)endInput.value=clockValue(timeMinutes(startInput)+60);
+ updateSlotHint();
+});
+pick('slotCancel').onclick=()=>slotDialog.close();
+function finishSlots(s,row){
+ s.sample=false;
+ const index=Math.max(0,s.grid.indexOf(row));
+ s.page=Math.floor(index/gridPage(s).count);
+ slotDialog.close();paint();
+ const btn=form.querySelector('[data-slot="'+index+'"]')||pick('addSlot');
+ btn.focus({preventScroll:true});btn.scrollIntoView({block:'nearest'});
+}
+pick('slotForm').onsubmit=e=>{
+ e.preventDefault();
+ const s=state(),{start,end}=readSlot(),duration=end-start;
+ function error(text){pick('slotError').textContent=text;pick('slotError').hidden=false}
+ if(!Number.isFinite(duration))return error('Enter a start and end time.');
+ if(duration===0)return error('Choose different start and end times.');
+ if(end>dayMinutes*2)return error('This slot extends past the next day. Check the times or the start day.');
+ const other=s.grid.find((item,i)=>i!==editedIndex&&start<item.end&&end>item.start);
+ if(other)return error('This overlaps '+timeLabel(other)+(other.start>=dayMinutes?' on the next day':'')+'. Edit that time or choose another slot.');
+ const previous=s.grid[editedIndex];
+ const step=pick('splitHourly').checked?60:duration;
+ const added=[];
+ for(let t=start;t<end;t+=step)added.push({start:t,end:t+step,courts:previous?previous.courts:[-1,-1,-1]});
+ if(previous)s.grid.splice(editedIndex,1);
+ s.grid.push(...added);s.grid.sort((a,b)=>a.start-b.start);
+ finishSlots(s,added[0]);
+};
+pick('slotRemove').onclick=()=>{
+ const s=state(),index=editedIndex,slot=s.grid[index];
+ confirmAction('Remove '+timeLabel(slot)+(slot.start>=dayMinutes?' next day':'')+'?','This removes the time and its three court statuses.',()=>{
+  s.grid.splice(index,1);finishSlots(s,s.grid[Math.min(index,s.grid.length-1)]);
+ });
+};
+pick('prevSheet').onclick=()=>{state().page--;render()};
+pick('nextSheet').onclick=()=>{state().page++;render()};
 function suggest(){
  if(matchMedia('(max-width:810px)').matches&&work.getBoundingClientRect().bottom<60)pick('board').scrollIntoView({block:'start'});
 }
@@ -2083,7 +2246,7 @@ all('[data-type]').forEach(b=>b.onclick=()=>{current=b.dataset.type;tab='details
 all('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;paint()});
 all('[data-size]').forEach(b=>b.onclick=()=>{format=b.dataset.size;paint()});
 pick('clear').onclick=()=>confirmAction('Clear these details?','This clears the text and schedule on this poster. Your photo and QR code will stay.',()=>{
- let s=state();Object.assign(s,({open:{sessions:[emptySession()],session:0},announcement:{date:'',headline:'',message:'',note:''},promo:{offer:'',original:'',price:'',valid:'',mechanics:''},courts:{date:'',grid:hours.map(()=>[-1,-1,-1])}})[current]);s.sample=false;tab='details';paint();pick('editor').scrollTop=0;
+ let s=state();Object.assign(s,({open:{sessions:[emptySession()],session:0},announcement:{date:'',headline:'',message:'',note:''},promo:{offer:'',original:'',price:'',valid:'',mechanics:''},courts:{date:'',page:0,grid:drafts.courts.grid.map(slot=>({...slot,courts:[-1,-1,-1]}))}})[current]);s.sample=false;tab='details';paint();pick('editor').scrollTop=0;
 });
 pick('restore').onclick=()=>confirmAction('Restore the example?','This replaces the details, photo and QR code on this poster only.',()=>{drafts[current]=newData(current);tab='details';paint();pick('editor').scrollTop=0});
 form.addEventListener('input',e=>{
@@ -2094,7 +2257,8 @@ form.addEventListener('input',e=>{
  }else if('crop' in d){
   s.photo[format][d.crop]=+f.value/100;pick('val-'+d.crop).textContent=f.value+'%'
  }else if('row' in d){
-  s.grid[+d.row][+d.col]=+f.value;f.dataset.state=f.value;
+  s.grid[+d.row].courts[+d.col]=+f.value;f.dataset.state=f.value;
+  s.page=Math.floor(+d.row/gridPage(s).count);
  }else if(f.id==='qrVisible'){s.qr.visible=f.checked;paint();pick('qrVisible').focus();return}
  else return;
  if(tab==='details'&&s.sample){s.sample=false;let help=form.querySelector('.example p');if(help)help.textContent='Check all details before posting.'}
@@ -2107,6 +2271,14 @@ form.addEventListener('click',e=>{
  const btn=e.target.closest('button');if(!btn)return;
  const d=btn.dataset,s=state(),id=btn.id;
  if(id==='blank'){pick('clear').click();return}
+ if(id==='addSlot'||id==='appendSlot'||'slot' in d){editSlot('slot' in d?+d.slot:-1);return}
+ if(id==='defaultHours'){
+   confirmAction('Restore standard hours?','This returns to 6–9 AM and 4 PM–1 AM. Matching time slots keep their court statuses. Other times will be removed.',()=>{
+    const previous=s.grid;
+    s.grid=standardGrid().map(slot=>previous.find(old=>old.start===slot.start&&old.end===slot.end)||slot);
+    s.page=0;s.sample=false;paint();
+   });return
+ }
  if('photo' in d){if(s.photo.index!==+d.photo)selectPhoto(s,+d.photo)}
  else if('session' in d)s.session=+d.session;
  else if('mode' in d)s.qr.mode=d.mode==='0'?'url':'image';
@@ -2125,8 +2297,8 @@ form.addEventListener('change',async e=>{
  let f=e.target,s=state(),id=f.id;
  if(id==='fillGrid'&&f.value!==''){
    let code=+f.value;f.value='';
-   const fill=()=>{s.grid=hours.map(()=>[code,code,code]);s.sample=false;paint()};
-   if(s.grid.some(row=>row.some(code=>code>=0)))confirmAction('Change all 36 slots?','Every court and hour will be marked '+states[code]+'.',fill);
+   const fill=()=>{s.grid.forEach(slot=>slot.courts.fill(code));s.sample=false;paint()};
+   if(s.grid.some(slot=>slot.courts.some(code=>code>=0)))confirmAction('Change all '+s.grid.length*3+' court slots?','Every time on every court will be marked '+states[code]+'.',fill);
    else fill();return;
  }
  if(!['photoFile','qrFile'].includes(id)||!f.files[0])return;
@@ -2172,7 +2344,9 @@ pick('zoom').onclick=e=>{if(e.target===pick('zoom'))pick('zoom').close()};
 pick('download').onclick=()=>{
  render();if(pick('download').disabled)return;
  const formatOut=pick('filetype').value.toLowerCase(),s=state(),date=s.date||s.sessions?.[0].date||'';
- const filename='the-gardens-'+['open-play','announcement','promo','court-hours'][paths.indexOf(current)]+'-'+format+(date?'-'+date:'')+'.'+formatOut;
+ const sheet=current==='courts'?gridPage(s):null;
+ const suffix=sheet&&sheet.pages>1?'-page-'+(sheet.index+1)+'-of-'+sheet.pages:'';
+ const filename='the-gardens-'+['open-play','announcement','promo','court-hours'][paths.indexOf(current)]+'-'+format+(date?'-'+date:'')+suffix+'.'+formatOut;
  downloading=true;pick('download').disabled=true;
  work.toBlob(blob=>{
   downloading=false;render();if(!blob){message('Unable to export this poster.');return}
